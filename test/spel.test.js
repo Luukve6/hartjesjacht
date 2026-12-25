@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { deflateRawSync } from 'node:zlib';
-import { kiesRondes, jaarKeuzes, telRonde, schoonPin, maakPin } from '../spel.js';
+import { kiesRondes, jaarKeuzes, telRonde, telDief, schoonPin, maakPin } from '../spel.js';
 import { leesBestand, leesLinks } from '../tiktok.js';
 import { Spel, antwoord } from '../host.js';
 
@@ -61,7 +61,7 @@ async function speel(aantal, keuze = {}) {
     p.hallo = () => spel.bericht(p.lijn, { t: 'hallo', geheim: 'geheim-geheim' + i, naam: 'S' + i, dier: '🦊' });
     p.hallo(); g.push(p);
   }
-  spel.zet({ rondes: 5, ...keuze });
+  spel.zet({ modus: 'wie', rondes: 5, ...keuze });
   await spel.start();
   return { spel, g };
 }
@@ -95,4 +95,24 @@ test('ongeldige stemmen, terugkomen, kapotte video, te weinig spelers', async ()
   assert.notEqual(spel.r.video, oud); assert.equal(spel.nr, 0); spel.stop();
   const twee = await speel(2); assert.match(twee.g[0].stand.melding, /3 spelers/); twee.spel.stop();
   const jaar = await speel(2, { modus: 'jaar' }); assert.equal(jaar.g[0].stand.fase, 'ronde'); assert.ok(jaar.g[0].stand.opties.includes('2022')); jaar.spel.stop();
+});
+
+test('Hartendief: punten', () => {
+  const u = telDief({ a: 'b', b: 'a' }, { a: '1', b: '2' }, { a: '2', b: '3' }, [{ id: 'a', reeks: 1 }, { id: 'b', reeks: 2 }]);
+  assert.deepEqual([u.a.punten, u.a.reeks, u.b.punten, u.b.reeks], [800, 2, 0, 0]);
+  const niets = telDief({ a: 'b', b: 'a' }, {}, {}, [{ id: 'a', reeks: 1 }, { id: 'b', reeks: 0 }]);
+  assert.deepEqual([niets.a.goed, niets.a.punten, niets.a.reeks], [null, 0, 1]);
+});
+
+test('Hartendief: twee spelers zonder video, keuze blijft geheim', async () => {
+  const { spel, g } = await speel(2, { modus: 'dief' });
+  const [a, b] = g, stem = (p, keuze, stap) => spel.bericht(p.lijn, { t: 'stem', ronde: 0, keuze, stap });
+  assert.equal(a.stand.kaarten.length, 4); assert.equal(a.stand.doel, b.stand.ik);
+  stem(a, '1', 'hart'); stem(a, '3', 'hart');
+  assert.equal(a.stand.mijnHart, '1'); assert.equal(a.stand.mijnStem, null);
+  assert.ok(!('eigen' in b.stand) && b.stand.mijnHart === null);
+  stem(b, '2', 'hart'); stem(b, '1', 'gok'); assert.equal(a.stand.fase, 'ronde');
+  stem(a, '0', 'gok'); assert.equal(a.stand.fase, 'uitslag');
+  assert.deepEqual([a.stand.uitslag.p1.punten, a.stand.uitslag.p2.punten], [0, 700]);
+  assert.equal(new Set(spel.lijst.flatMap(r => r.kaarten)).size, 20); spel.stop();
 });

@@ -6,7 +6,7 @@ import { startHost, startGast } from './net.js';
 const $ = s => document.querySelector(s);
 const esc = t => String(t).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 const BRONNAAM = { hartjes: 'Hartjes', bewaard: 'Bewaard', gedeeld: 'Reposts' };
-const MODI = { wie: ['Wie was het?', 'Raad van wie deze video komt. Vanaf 3 spelers.'], jaar: ['Tijdreis', 'Raad uit welk jaar het hartje is. Vanaf 2 spelers.'] };
+const MODI = { dief: ['Hartendief', 'Geef stiekem een hartje en raad dat van de ander. Geen TikTok nodig. Vanaf 2 spelers.'], wie: ['Wie was het?', 'Raad van wie deze video komt. Vanaf 3 spelers.'], jaar: ['Tijdreis', 'Raad uit welk jaar het hartje is. Vanaf 2 spelers.'] };
 const EXPORT = 'https://www.tiktok.com/setting/download-your-data';
 
 const ios = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
@@ -112,7 +112,7 @@ const tekeningen = {
       <input id="naam" maxlength="14" autocomplete="nickname" value="${esc(profiel.naam)}" placeholder="Bijvoorbeeld Sam">
       <div class="dieren" role="group" aria-label="Kies je dier">${DIEREN.map(d => `<button data-doe="dier" data-waarde="${d}" aria-label="Dier ${d}" aria-pressed="${d === profiel.dier}">${d}</button>`).join('')}</div>
     </section>
-    <button class="kaart tiktok" data-doe="naar" data-waarde="tiktok"><span><b>${totaal() ? 'TikTok gekoppeld' : 'Koppel je TikTok'}</b><small>${totaal() ? `${totaal().toLocaleString('nl')} video's op dit toestel` : 'Zonder video\'s kun je wel meeraden'}</small></span><span aria-hidden="true">${totaal() ? '✓' : '›'}</span></button>
+    <button class="kaart tiktok" data-doe="naar" data-waarde="tiktok"><span><b>${totaal() ? 'TikTok gekoppeld' : 'Koppel je TikTok'}</b><small>${totaal() ? `${totaal().toLocaleString('nl')} video's op dit toestel` : 'Niet nodig voor Hartendief'}</small></span><span aria-hidden="true">${totaal() ? '✓' : '›'}</span></button>
     <section class="kaart">
       <label for="pin">Spelcode</label>
       <div class="rij"><input id="pin" class="pin" maxlength="${PIN_LENGTE}" autocapitalize="characters" autocomplete="off" spellcheck="false" value="${esc(pinVeld)}" placeholder="•••••">${knop('mee', 'Doe mee')}</div>
@@ -125,7 +125,8 @@ const tekeningen = {
   uitleg: () => `${kop('Zo werkt het')}
     <ol class="kaart stappen">
       <li>Eén speler maakt een spel en deelt de code.</li>
-      <li>Iedereen ziet dezelfde TikTok uit de verzameling van een van jullie.</li>
+      <li><b>Hartendief</b>: kies uit vier video-ideeën stiekem je hartje en raad daarna dat van de ander. Goed geraden is 500 punten, zelf niet geraden worden 200.</li>
+      <li><b>Wie was het?</b>: iedereen ziet dezelfde TikTok uit de verzameling van een van jullie.</li>
       <li>Tik op de dader. Snel en goed levert tot 1000 punten op, een reeks geeft extra.</li>
       <li>Is de video van jou? Houd je gezicht in de plooi: elke misser van een ander is 150 punten voor jou.</li>
     </ol>
@@ -165,20 +166,38 @@ function installatie() {
 function lobby() {
   const k = stand.keuze, h = ik()?.host;
   return `<header class="lobbykop"><p>Spelcode</p><strong class="code">${stand.pin}</strong>${knop('deel', 'Deel uitnodiging', 'stil')}</header>
-    <section class="kaart"><h2>Jagers (${stand.spelers.length})</h2><ul class="spelers">${stand.spelers.map(s => `<li><span class="dier">${s.dier}</span><span>${esc(s.naam)}<small>${s.aantal[k.bron].toLocaleString('nl')} video's</small></span>${s.host ? '<em>host</em>' : h ? `<button data-doe="eruit" data-waarde="${s.id}" aria-label="Verwijder ${esc(s.naam)}">✕</button>` : ''}</li>`).join('')}</ul></section>
+    <section class="kaart"><h2>Jagers (${stand.spelers.length})</h2><ul class="spelers">${stand.spelers.map(s => `<li><span class="dier">${s.dier}</span><span>${esc(s.naam)}${k.modus === 'dief' ? '' : `<small>${s.aantal[k.bron].toLocaleString('nl')} video's</small>`}</span>${s.host ? '<em>host</em>' : h ? `<button data-doe="eruit" data-waarde="${s.id}" aria-label="Verwijder ${esc(s.naam)}">✕</button>` : ''}</li>`).join('')}</ul></section>
     ${h ? `<section class="kaart"><h2>Modus</h2>${keuzes('modus', Object.entries(MODI).map(([w, [t]]) => [w, t]), k.modus)}<p class="klein">${MODI[k.modus][1]}</p>
-      <h2>Video's uit</h2>${keuzes('bron', Object.entries(BRONNAAM), k.bron)}
+      ${k.modus === 'dief' ? '' : `<h2>Video's uit</h2>${keuzes('bron', Object.entries(BRONNAAM), k.bron)}`}
       <h2>Rondes</h2>${keuzes('rondes', [5, 10, 15, 20].map(n => [n, n]), k.rondes)}
       <h2>Tijd per ronde</h2>${keuzes('seconden', [15, 30, 45, 60].map(n => [n, n + ' s']), k.seconden)}</section>
       ${stand.melding ? `<p class="let" role="alert">${esc(stand.melding)}</p>` : ''}${knop('start', 'Start de jacht', 'groot')}`
-    : `<section class="kaart"><p><b>${MODI[k.modus][0]}</b> · ${BRONNAAM[k.bron]} · ${k.rondes} rondes · ${k.seconden} s</p><p class="klein">Wachten tot de host start.</p></section>`}
+    : `<section class="kaart"><p><b>${MODI[k.modus][0]}</b> · ${k.modus === 'dief' ? '' : BRONNAAM[k.bron] + ' · '}${k.rondes} rondes · ${k.seconden} s</p><p class="klein">Wachten tot de host start.</p></section>`}
     ${knop('weg', 'Verlaat spel', 'stil')}`;
 }
 
 const rondeBoven = () => `<header class="ronde"><span>Ronde ${stand.nr + 1} van ${stand.totaal}</span><span>${ik()?.score ?? 0} punten</span></header>
   <div class="tijd"><i id="tijd"></i></div>`;
 
+const kaartKnoppen = (nu, vast) => `<div class="opties kaarten">${stand.kaarten.map((t, i) => `<button data-doe="stem" data-waarde="${i}" aria-pressed="${nu === String(i)}" ${vast ? 'disabled' : ''}>${esc(t)}</button>`).join('')}</div>`;
+
+function diefOnder() {
+  const h = ik()?.host, doel = van(stand.doel), naam = doel ? `${doel.dier} ${esc(doel.naam)}` : '';
+  if (stand.fase === 'ronde') {
+    if (!doel) return '<h2 class="vraag">Je doet mee vanaf de volgende ronde.</h2>';
+    if (stand.mijnHart === null) return `<h2 class="vraag">Welke video krijgt jouw hartje?</h2>${kaartKnoppen(null)}<p class="klein">Eerlijk of slim: ${stand.spelers.length > 2 ? 'iemand' : 'de ander'} gaat jouw keuze raden.</p>`;
+    return `<h2 class="vraag">${stand.mijnStem === null ? `Steel het hart van ${naam}. Welke koos ${esc(doel.naam)}?` : 'Gegokt. Wachten op de rest…'}</h2>${kaartKnoppen(stand.mijnStem, stand.mijnStem !== null)}<p class="klein">Jouw hartje: ${esc(stand.kaarten[stand.mijnHart])}</p>`;
+  }
+  const u = stand.uitslag[stand.ik];
+  return `<h2 class="vraag">${!doel ? 'Volgende ronde doe je mee.' : u.goed === null ? `${naam} koos niets` : u.goed ? `Hart van ${naam} gestolen!` : `${naam} bleef je te slim af`}</h2>
+    <p class="punten ${u?.punten ? '' : 'mis'}">+${u?.punten ?? 0}${u?.veilig ? ' · jouw hart bleef veilig' : ''}</p>
+    <ul class="kaart spelers">${stand.spelers.filter(s => stand.doelen[s.id]).map(s => `<li><span class="dier">${s.dier}</span><span>${esc(s.naam)}<small>${stand.eigen[s.id] === undefined ? 'Geen keuze gemaakt' : '🧡 ' + esc(stand.kaarten[stand.eigen[s.id]])}</small></span></li>`).join('')}</ul>
+    ${ranglijst(s => stand.uitslag[s.id]?.punten ? '+' + stand.uitslag[s.id].punten : '')}
+    ${h ? knop('volgende', stand.nr + 1 < stand.totaal ? 'Volgende ronde' : 'Naar de uitslag', 'groot') : '<p class="klein">De host gaat zo verder.</p>'}`;
+}
+
 function rondeOnder() {
+  if (stand.keuze.modus === 'dief') return diefOnder();
   const h = ik()?.host, open = stand.fase === 'uitslag', wie = stand.keuze.modus === 'wie';
   const link = `<a class="klein" href="https://www.tiktok.com/@_/video/${stand.video}" target="_blank" rel="noopener">Speelt hij niet? Open in TikTok</a>`;
   if (!open) {
@@ -256,7 +275,7 @@ const doe = {
   volgende: () => spel?.volgende(),
   opnieuw: () => spel?.opnieuw(),
   eruit: w => spel?.verwijder(w),
-  stem: w => lijn?.stuur({ t: 'stem', ronde: stand.nr, keuze: w }),
+  stem: w => lijn?.stuur({ t: 'stem', ronde: stand.nr, keuze: w, stap: stand.mijnHart === null ? 'hart' : 'gok' }),
   deel: () => deel({ title: 'Hartjesjacht', text: `Doe mee met Hartjesjacht! Code: ${stand.pin}`, url: `${adres()}?code=${stand.pin}` }),
   deeluitslag: () => deel({ text: 'Hartjesjacht\n' + opScore().map((s, i) => `${i + 1}. ${s.dier} ${s.naam}: ${s.score}`).join('\n'), url: adres() }),
   links: () => {

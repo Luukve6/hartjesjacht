@@ -53,3 +53,16 @@ export function telRonde({ modus, eigenaren, goed, duur }, spelers, stemmen) {
   for (const s of spelers) if (!uit[s.id]) uit[s.id] = { goed: null, reeks: s.reeks, punten: gefopt * 150 };
   return uit;
 }
+
+// Hartendief: doelen = {dief: slachtoffer}, eigen = eigen hartjes, gokken = wat elke dief raadde.
+export function telDief(doelen, eigen, gokken, spelers) {
+  const uit = {};
+  for (const s of spelers) {
+    const hart = eigen[doelen[s.id]], telt = hart !== undefined, raak = telt && gokken[s.id] === hart;
+    const reeks = raak ? s.reeks + 1 : telt ? 0 : s.reeks;
+    const dief = Object.keys(doelen).find(d => doelen[d] === s.id);
+    const veilig = eigen[s.id] !== undefined && gokken[dief] !== undefined && gokken[dief] !== eigen[s.id];
+    uit[s.id] = { goed: telt ? raak : null, veilig, reeks, punten: (raak ? 500 + Math.min(reeks - 1, 3) * 100 : 0) + (veilig ? 200 : 0) };
+  }
+  return uit;
+}
