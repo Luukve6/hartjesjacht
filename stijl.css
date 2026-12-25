@@ -77,3 +77,4 @@ details[open] summary { margin-bottom: 10px; }
 .kaarten { grid-template-columns: 1fr; margin-top: 4px; }
 .kaarten button { min-height: 64px; line-height: 1.25; }
 #onder { margin-top: 14px; }
+.kaart.spelers { padding: 14px; }
