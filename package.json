@@ -1,0 +1,1 @@
+{ "name": "hartjesjacht", "private": true, "type": "module", "scripts": { "test": "node --test --test-force-exit --test-timeout=10000 test/spel.test.js" } }
