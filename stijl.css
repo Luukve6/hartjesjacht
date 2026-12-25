@@ -8,7 +8,7 @@ body { margin: 0 auto; max-width: 480px; min-height: 100dvh; padding: calc(env(s
 h1, h2, p, ol, ul { margin: 0; }
 h1 { font-size: 2rem; line-height: 1.1; font-weight: 800; overflow-wrap: anywhere; }
 h2 { font-size: 1.05rem; font-weight: 700; }
-button, input, textarea { font: inherit; color: inherit; }
+button, input, textarea, select { font: inherit; color: inherit; }
 button { cursor: pointer; border: 0; background: none; touch-action: manipulation; }
 :focus-visible { outline: 3px solid var(--geel); outline-offset: 2px; }
 .weg + *, label.knop:focus-within { outline-offset: 2px; }
@@ -19,7 +19,7 @@ a { color: var(--geel); }
 .tiktok { grid-template-columns: 1fr auto; align-items: center; text-align: left; width: 100%; font-size: 1rem; }
 small { display: block; color: var(--zacht); font-size: .82rem; }
 label { font-weight: 700; }
-input, textarea { width: 100%; min-width: 0; background: var(--bos); border: 2px solid var(--rand); border-radius: 14px; padding: 12px; }
+input, textarea, select { width: 100%; min-width: 0; background: var(--bos); border: 2px solid var(--rand); border-radius: 14px; padding: 12px; }
 ::placeholder { color: #8fb0a0; }
 textarea { resize: vertical; }
 .pin { text-transform: uppercase; letter-spacing: .25em; font-weight: 800; }
@@ -74,7 +74,7 @@ details[open] summary { margin-bottom: 10px; }
 @keyframes klop { 30% { transform: scale(1.15); } 60% { transform: scale(1); } }
 #balk { position: fixed; z-index: 9; left: 16px; right: 16px; top: calc(env(safe-area-inset-top) + 10px); max-width: 448px; margin: auto; background: var(--room); color: var(--bos); font-weight: 700; padding: 12px 16px; border-radius: 14px; box-shadow: 0 6px 24px #0006; }
 @media (prefers-reduced-motion: reduce) { .klopt { animation: none; } .tijd i { transition: none; } }
-.kaarten { grid-template-columns: 1fr; margin-top: 4px; }
-.kaarten button { min-height: 64px; line-height: 1.25; }
+.opties.vier { grid-template-columns: repeat(4, 1fr); }
+.vier button { padding: 8px 4px; font-size: 1.15rem; gap: 4px; }
 #onder { margin-top: 14px; }
 .kaart.spelers { padding: 14px; }

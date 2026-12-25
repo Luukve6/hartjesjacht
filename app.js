@@ -5,8 +5,8 @@ import { startHost, startGast } from './net.js';
 
 const $ = s => document.querySelector(s);
 const esc = t => String(t).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
-const BRONNAAM = { hartjes: 'Hartjes', bewaard: 'Bewaard', gedeeld: 'Reposts' };
-const MODI = { dief: ['Hartendief', 'Geef stiekem een hartje en raad dat van de ander. Geen TikTok nodig. Vanaf 2 spelers.'], wie: ['Wie was het?', 'Raad van wie deze video komt. Vanaf 3 spelers.'], jaar: ['Tijdreis', 'Raad uit welk jaar het hartje is. Vanaf 2 spelers.'] };
+const BRONNAAM = { alles: 'Alles', hartjes: 'Hartjes', bewaard: 'Bewaard', gedeeld: 'Reposts' };
+const MODI = { dief: ['Hartendief', 'Kijk samen jullie eigen TikToks, geef stiekem 1 tot 4 hartjes en raad wat de ander gaf. Vanaf 2 spelers.'], wie: ['Wie was het?', 'Raad van wie deze video komt. Vanaf 3 spelers.'], jaar: ['Tijdreis', 'Raad uit welk jaar het hartje is. Vanaf 2 spelers.'] };
 const EXPORT = 'https://www.tiktok.com/setting/download-your-data';
 
 const ios = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
@@ -23,7 +23,7 @@ const bewaarProfiel = () => { try { localStorage.setItem('profiel', JSON.stringi
 const aantallen = () => Object.fromEntries(BRONNEN.map(b => [b, videos[b].length]));
 const totaal = () => BRONNEN.reduce((n, b) => n + videos[b].length, 0);
 
-let balkKlok;
+let balkKlok, gemeten = '';
 function meld(tekst, blijf) {
   clearTimeout(balkKlok);
   $('#balk').textContent = tekst || '';
@@ -112,7 +112,7 @@ const tekeningen = {
       <input id="naam" maxlength="14" autocomplete="nickname" value="${esc(profiel.naam)}" placeholder="Bijvoorbeeld Sam">
       <div class="dieren" role="group" aria-label="Kies je dier">${DIEREN.map(d => `<button data-doe="dier" data-waarde="${d}" aria-label="Dier ${d}" aria-pressed="${d === profiel.dier}">${d}</button>`).join('')}</div>
     </section>
-    <button class="kaart tiktok" data-doe="naar" data-waarde="tiktok"><span><b>${totaal() ? 'TikTok gekoppeld' : 'Koppel je TikTok'}</b><small>${totaal() ? `${totaal().toLocaleString('nl')} video's op dit toestel` : 'Niet nodig voor Hartendief'}</small></span><span aria-hidden="true">${totaal() ? '✓' : '›'}</span></button>
+    <button class="kaart tiktok" data-doe="naar" data-waarde="tiktok"><span><b>${totaal() ? 'TikTok gekoppeld' : 'Koppel je TikTok'}</b><small>${totaal() ? `${totaal().toLocaleString('nl')} video's op dit toestel` : 'Plak links of laad je likes in'}</small></span><span aria-hidden="true">${totaal() ? '✓' : '›'}</span></button>
     <section class="kaart">
       <label for="pin">Spelcode</label>
       <div class="rij"><input id="pin" class="pin" maxlength="${PIN_LENGTE}" autocapitalize="characters" autocomplete="off" spellcheck="false" value="${esc(pinVeld)}" placeholder="•••••">${knop('mee', 'Doe mee')}</div>
@@ -125,7 +125,7 @@ const tekeningen = {
   uitleg: () => `${kop('Zo werkt het')}
     <ol class="kaart stappen">
       <li>Eén speler maakt een spel en deelt de code.</li>
-      <li><b>Hartendief</b>: kies uit vier video-ideeën stiekem je hartje en raad daarna dat van de ander. Goed geraden is 500 punten, zelf niet geraden worden 200.</li>
+      <li><b>Hartendief</b>: kijk een TikTok van een van jullie, geef stiekem 1 tot 4 hartjes en raad wat de ander gaf. Goed geraden is 500 punten, zelf niet geraden worden 200.</li>
       <li><b>Wie was het?</b>: iedereen ziet dezelfde TikTok uit de verzameling van een van jullie.</li>
       <li>Tik op de dader. Snel en goed levert tot 1000 punten op, een reeks geeft extra.</li>
       <li>Is de video van jou? Houd je gezicht in de plooi: elke misser van een ander is 150 punten voor jou.</li>
@@ -135,7 +135,15 @@ const tekeningen = {
   tiktok: () => `${kop('Koppel je TikTok')}
     ${ios && !alsApp ? '<p class="let">Zet het spel eerst op je beginscherm. De app daar heeft een eigen geheugen en ziet niet wat je hier inlaadt.</p>' : ''}
     ${totaal() ? `<section class="kaart"><div class="tellers">${BRONNEN.map(b => `<span><b>${videos[b].length.toLocaleString('nl')}</b>${BRONNAAM[b]}</span>`).join('')}</div>${knop('wis', 'Verwijder van dit toestel', 'stil')}</section>` : ''}
-    <section class="kaart"><h2>Al je likes</h2>
+    <section class="kaart"><h2>Nu meteen spelen</h2>
+      <p>Open in TikTok je likes, bewaarde video's of reposts. Tik bij een video op <b>Deel</b> en <b>Kopieer link</b> en plak hem hier. Vijf per speler is genoeg.</p>
+      <label for="links">Links van jouw video's</label>
+      <textarea id="links" rows="4" placeholder="Plak hier een of meer TikTok-links"></textarea>
+      <label for="soort">Dit zijn video's die ik heb</label>
+      <select id="soort"><option value="hartjes">Geliket</option><option value="bewaard">Bewaard</option><option value="gedeeld">Gerepost</option></select>
+      ${knop('links', 'Voeg toe')}
+    </section>
+    <section class="kaart"><h2>Al je likes in één keer</h2>
       <ol class="stappen">
         <li>Open TikTok's exportpagina en log daar in.</li>
         <li>Vraag je gegevens aan en kies <b>JSON</b>. TikTok maakt het bestand klaar; dat kan een paar dagen duren.</li>
@@ -143,11 +151,6 @@ const tekeningen = {
       </ol>
       <a class="knop stil" href="${EXPORT}" target="_blank" rel="noopener">Open TikTok-export</a>
       <label class="knop" for="bestand">Kies bestand</label><input id="bestand" class="weg" type="file" accept=".zip,.json,.txt,application/zip,application/json,text/plain">
-    </section>
-    <section class="kaart"><h2>Nu meteen spelen</h2>
-      <label for="links">Plak links van video's die je leuk vindt</label>
-      <textarea id="links" rows="4" placeholder="https://www.tiktok.com/@naam/video/…"></textarea>
-      ${knop('links', 'Voeg toe aan hartjes')}
     </section>`,
 
   spel: () => ({ lobby, laden: () => '<div class="midden"><div class="klopt" aria-hidden="true">🧡</div><p>Hartjes verzamelen…</p></div>', ronde: rondeBoven, uitslag: rondeBoven, eind })[stand.fase](),
@@ -166,40 +169,42 @@ function installatie() {
 function lobby() {
   const k = stand.keuze, h = ik()?.host;
   return `<header class="lobbykop"><p>Spelcode</p><strong class="code">${stand.pin}</strong>${knop('deel', 'Deel uitnodiging', 'stil')}</header>
-    <section class="kaart"><h2>Jagers (${stand.spelers.length})</h2><ul class="spelers">${stand.spelers.map(s => `<li><span class="dier">${s.dier}</span><span>${esc(s.naam)}${k.modus === 'dief' ? '' : `<small>${s.aantal[k.bron].toLocaleString('nl')} video's</small>`}</span>${s.host ? '<em>host</em>' : h ? `<button data-doe="eruit" data-waarde="${s.id}" aria-label="Verwijder ${esc(s.naam)}">✕</button>` : ''}</li>`).join('')}</ul></section>
+    <section class="kaart"><h2>Jagers (${stand.spelers.length})</h2><ul class="spelers">${stand.spelers.map(s => `<li><span class="dier">${s.dier}</span><span>${esc(s.naam)}<small>${(k.bron === 'alles' ? BRONNEN.reduce((n, b) => n + s.aantal[b], 0) : s.aantal[k.bron]).toLocaleString('nl')} video's</small></span>${s.host ? '<em>host</em>' : h ? `<button data-doe="eruit" data-waarde="${s.id}" aria-label="Verwijder ${esc(s.naam)}">✕</button>` : ''}</li>`).join('')}</ul></section>
     ${h ? `<section class="kaart"><h2>Modus</h2>${keuzes('modus', Object.entries(MODI).map(([w, [t]]) => [w, t]), k.modus)}<p class="klein">${MODI[k.modus][1]}</p>
-      ${k.modus === 'dief' ? '' : `<h2>Video's uit</h2>${keuzes('bron', Object.entries(BRONNAAM), k.bron)}`}
+      <h2>Video's uit</h2>${keuzes('bron', Object.entries(BRONNAAM), k.bron)}
       <h2>Rondes</h2>${keuzes('rondes', [5, 10, 15, 20].map(n => [n, n]), k.rondes)}
       <h2>Tijd per ronde</h2>${keuzes('seconden', [15, 30, 45, 60].map(n => [n, n + ' s']), k.seconden)}</section>
       ${stand.melding ? `<p class="let" role="alert">${esc(stand.melding)}</p>` : ''}${knop('start', 'Start de jacht', 'groot')}`
-    : `<section class="kaart"><p><b>${MODI[k.modus][0]}</b> · ${k.modus === 'dief' ? '' : BRONNAAM[k.bron] + ' · '}${k.rondes} rondes · ${k.seconden} s</p><p class="klein">Wachten tot de host start.</p></section>`}
+    : `<section class="kaart"><p><b>${MODI[k.modus][0]}</b> · ${BRONNAAM[k.bron]} · ${k.rondes} rondes · ${k.seconden} s</p><p class="klein">Wachten tot de host start.</p></section>`}
     ${knop('weg', 'Verlaat spel', 'stil')}`;
 }
 
 const rondeBoven = () => `<header class="ronde"><span>Ronde ${stand.nr + 1} van ${stand.totaal}</span><span>${ik()?.score ?? 0} punten</span></header>
   <div class="tijd"><i id="tijd"></i></div>`;
 
-const kaartKnoppen = (nu, vast) => `<div class="opties kaarten">${stand.kaarten.map((t, i) => `<button data-doe="stem" data-waarde="${i}" aria-pressed="${nu === String(i)}" ${vast ? 'disabled' : ''}>${esc(t)}</button>`).join('')}</div>`;
+const hartKnoppen = (nu, vast) => `<div class="opties vier">${stand.opties.map(n => `<button data-doe="stem" data-waarde="${n}" aria-label="${n} ${n === '1' ? 'hartje' : 'hartjes'}" aria-pressed="${nu === n}" ${vast ? 'disabled' : ''}><b>${n}</b> 🧡</button>`).join('')}</div>`;
 
-function diefOnder() {
+function diefOnder(link) {
   const h = ik()?.host, doel = van(stand.doel), naam = doel ? `${doel.dier} ${esc(doel.naam)}` : '';
   if (stand.fase === 'ronde') {
-    if (!doel) return '<h2 class="vraag">Je doet mee vanaf de volgende ronde.</h2>';
-    if (stand.mijnHart === null) return `<h2 class="vraag">Welke video krijgt jouw hartje?</h2>${kaartKnoppen(null)}<p class="klein">Eerlijk of slim: ${stand.spelers.length > 2 ? 'iemand' : 'de ander'} gaat jouw keuze raden.</p>`;
-    return `<h2 class="vraag">${stand.mijnStem === null ? `Steel het hart van ${naam}. Welke koos ${esc(doel.naam)}?` : 'Gegokt. Wachten op de rest…'}</h2>${kaartKnoppen(stand.mijnStem, stand.mijnStem !== null)}<p class="klein">Jouw hartje: ${esc(stand.kaarten[stand.mijnHart])}</p>`;
+    const over = h ? knop('over', 'Andere video', 'stil') : '';
+    if (!doel) return `<h2 class="vraag">Je doet mee vanaf de volgende ronde.</h2>${link}`;
+    if (stand.mijnHart === null) return `<h2 class="vraag">Hoeveel hartjes geef jij?</h2>${hartKnoppen(null)}<p class="klein">Niemand ziet dit tot de onthulling.</p>${link}${over}`;
+    return `<h2 class="vraag">${stand.mijnStem === null ? `Hoeveel gaf ${naam}?` : 'Gegokt. Wachten op de rest…'}</h2>${hartKnoppen(stand.mijnStem, stand.mijnStem !== null)}<p class="klein">Jij gaf er ${stand.mijnHart}</p>${link}${over}`;
   }
-  const u = stand.uitslag[stand.ik];
+  const u = stand.uitslag[stand.ik], bron = stand.eigenaren.map(van).filter(Boolean).map(s => esc(s.naam)).join(' en ');
   return `<h2 class="vraag">${!doel ? 'Volgende ronde doe je mee.' : u.goed === null ? `${naam} koos niets` : u.goed ? `Hart van ${naam} gestolen!` : `${naam} bleef je te slim af`}</h2>
     <p class="punten ${u?.punten ? '' : 'mis'}">+${u?.punten ?? 0}${u?.veilig ? ' · jouw hart bleef veilig' : ''}</p>
-    <ul class="kaart spelers">${stand.spelers.filter(s => stand.doelen[s.id]).map(s => `<li><span class="dier">${s.dier}</span><span>${esc(s.naam)}<small>${stand.eigen[s.id] === undefined ? 'Geen keuze gemaakt' : '🧡 ' + esc(stand.kaarten[stand.eigen[s.id]])}</small></span></li>`).join('')}</ul>
+    <p class="klein">Deze video komt van ${bron}</p>
+    <ul class="kaart spelers">${stand.spelers.filter(s => stand.doelen[s.id]).map(s => `<li><span class="dier">${s.dier}</span><span>${esc(s.naam)}</span><b>${stand.eigen[s.id] === undefined ? 'Geen keuze' : '🧡'.repeat(Number(stand.eigen[s.id]))}</b></li>`).join('')}</ul>
     ${ranglijst(s => stand.uitslag[s.id]?.punten ? '+' + stand.uitslag[s.id].punten : '')}
-    ${h ? knop('volgende', stand.nr + 1 < stand.totaal ? 'Volgende ronde' : 'Naar de uitslag', 'groot') : '<p class="klein">De host gaat zo verder.</p>'}`;
+    ${h ? knop('volgende', stand.nr + 1 < stand.totaal ? 'Volgende ronde' : 'Naar de uitslag', 'groot') : '<p class="klein">De host gaat zo verder.</p>'}${link}`;
 }
 
 function rondeOnder() {
-  if (stand.keuze.modus === 'dief') return diefOnder();
   const h = ik()?.host, open = stand.fase === 'uitslag', wie = stand.keuze.modus === 'wie';
   const link = `<a class="klein" href="https://www.tiktok.com/@_/video/${stand.video}" target="_blank" rel="noopener">Speelt hij niet? Open in TikTok</a>`;
+  if (stand.keuze.modus === 'dief') return diefOnder(link);
   if (!open) {
     const opties = wie ? stand.spelers.filter(s => s.id !== stand.ik).map(s => [s.id, `<span class="dier">${s.dier}</span>${esc(s.naam)}`]) : stand.opties.map(j => [j, j]);
     return `<h2 class="vraag">${stand.vanMij ? 'Deze is van jou. Niks laten merken!' : wie ? 'Van wie is dit hartje?' : 'Uit welk jaar is dit hartje?'}</h2>
@@ -278,10 +283,12 @@ const doe = {
   stem: w => lijn?.stuur({ t: 'stem', ronde: stand.nr, keuze: w, stap: stand.mijnHart === null ? 'hart' : 'gok' }),
   deel: () => deel({ title: 'Hartjesjacht', text: `Doe mee met Hartjesjacht! Code: ${stand.pin}`, url: `${adres()}?code=${stand.pin}` }),
   deeluitslag: () => deel({ text: 'Hartjesjacht\n' + opScore().map((s, i) => `${i + 1}. ${s.dier} ${s.naam}: ${s.score}`).join('\n'), url: adres() }),
-  links: () => {
-    const { items, kort } = leesLinks($('#links').value);
-    if (!items.length) return meld(kort ? 'Korte links werken niet. Open de link in je browser en kopieer het lange adres.' : 'Geen TikTok-videolinks gevonden.');
-    zetVideos(voegSamen(videos, { hartjes: items, bewaard: [], gedeeld: [] }), `${items.length} toegevoegd.${kort ? ` ${kort} korte links overgeslagen.` : ''}`);
+  links: async () => {
+    const soort = $('#soort').value, tekst = $('#links').value;
+    meld('Links opzoeken…', true);
+    const { items, mislukt } = await leesLinks(tekst);
+    if (!items.length) return meld(mislukt ? 'Deze links lukken niet. Open ze in Safari en kopieer daar het lange adres.' : 'Geen TikTok-links gevonden.');
+    await zetVideos(voegSamen(videos, { hartjes: [], bewaard: [], gedeeld: [], [soort]: items }), `${items.length} toegevoegd.${mislukt ? ` ${mislukt} links lukten niet.` : ''}`);
   },
   wis: async () => {
     if (!confirm('Alle ingeladen video\'s van dit toestel verwijderen?')) return;
@@ -312,6 +319,8 @@ document.addEventListener('change', async e => {
 // Alleen 1xxx betekent dat de video weg is; andere fouten gaan over netwerk, drukte of autoplay.
 addEventListener('message', e => {
   if (e.origin !== 'https://www.tiktok.com' || e.source !== $('#video iframe')?.contentWindow) return;
+  const lengte = e.data?.type === 'onCurrentTime' && e.data.value?.duration;
+  if (lengte > 0 && gemeten !== stand?.video && stand?.fase === 'ronde') { gemeten = stand.video; lijn?.stuur({ t: 'lengte', video: stand.video, s: lengte }); }
   const code = e.data?.type === 'onPlayerError' && e.data.value?.errorCode;
   if (code >= 1000 && code < 2000 && stand?.fase === 'ronde') lijn?.stuur({ t: 'stuk', ronde: stand.nr, video: stand.video });
 });

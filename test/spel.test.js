@@ -28,9 +28,10 @@ test('leest json, zip en txt; kijkgeschiedenis telt niet mee', async () => {
   await assert.rejects(leesBestand(new File(['kapot'], 'a.json')), /geen leesbaar/);
 });
 
-test('geplakte links', () => {
-  const r = leesLinks(`kijk https://www.tiktok.com/@a/video/${id(3)}?x=1 en https://vm.tiktok.com/ZGabc/`);
-  assert.deepEqual([r.items.map(v => v.id), r.kort], [[id(3)], 1]);
+test('geplakte links', async () => {
+  globalThis.fetch = async u => new Response(decodeURIComponent(u).endsWith('ZGgoed/') ? JSON.stringify({ embed_product_id: id(4) }) : '{}');
+  const r = await leesLinks(`kijk https://www.tiktok.com/@a/video/${id(3)}?x=1 en https://vm.tiktok.com/ZGgoed/ en https://vm.tiktok.com/ZGfout/`);
+  assert.deepEqual([r.items.map(v => v.id), r.mislukt], [[id(3), id(4)], 1]);
 });
 
 test('rondes: geen dubbele video, eerlijk verdeeld', () => {
@@ -104,15 +105,17 @@ test('Hartendief: punten', () => {
   assert.deepEqual([niets.a.goed, niets.a.punten, niets.a.reeks], [null, 0, 1]);
 });
 
-test('Hartendief: twee spelers zonder video, keuze blijft geheim', async () => {
+test('Hartendief: twee spelers met eigen videos, keuze blijft geheim', async () => {
   const { spel, g } = await speel(2, { modus: 'dief' });
   const [a, b] = g, stem = (p, keuze, stap) => spel.bericht(p.lijn, { t: 'stem', ronde: 0, keuze, stap });
-  assert.equal(a.stand.kaarten.length, 4); assert.equal(a.stand.doel, b.stand.ik);
+  spel.bericht(b.lijn, { t: 'lengte', video: a.stand.video, s: 90 }); assert.equal(a.stand.duur, 30000);
+  spel.bericht(a.lijn, { t: 'lengte', video: a.stand.video, s: 90 }); assert.ok(a.stand.duur >= 100000);
+  assert.ok([...a.videos.hartjes, ...b.videos.hartjes].some(v => v.id === a.stand.video)); assert.equal(a.stand.doel, b.stand.ik);
   stem(a, '1', 'hart'); stem(a, '3', 'hart');
   assert.equal(a.stand.mijnHart, '1'); assert.equal(a.stand.mijnStem, null);
   assert.ok(!('eigen' in b.stand) && b.stand.mijnHart === null);
   stem(b, '2', 'hart'); stem(b, '1', 'gok'); assert.equal(a.stand.fase, 'ronde');
-  stem(a, '0', 'gok'); assert.equal(a.stand.fase, 'uitslag');
+  stem(a, '4', 'gok'); assert.equal(a.stand.fase, 'uitslag');
   assert.deepEqual([a.stand.uitslag.p1.punten, a.stand.uitslag.p2.punten], [0, 700]);
-  assert.equal(new Set(spel.lijst.flatMap(r => r.kaarten)).size, 20); spel.stop();
+  spel.stop();
 });

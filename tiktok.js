@@ -56,6 +56,7 @@ async function* bestandenUitZip(bestand) {
   }
 }
 
+export const uitBron = (videos, bron) => BRONNEN.includes(bron) ? videos[bron] : uniek(BRONNEN.flatMap(b => videos[b]));
 const uniek = lijst => [...new Map(lijst.map(v => [v.id, v])).values()];
 
 export async function leesBestand(bestand) {
@@ -71,11 +72,24 @@ export async function leesBestand(bestand) {
   return uit;
 }
 
-// Los geplakte links: korte vm.tiktok.com-links bevatten geen videonummer.
-export function leesLinks(tekst) {
-  const links = tekst.match(/https?:\/\/\S+/g) || [];
-  const items = uniek(links.map(idUitLink).filter(Boolean).map(id => ({ id, d: '' })));
-  return { items, kort: links.filter(l => /\/\/(vm|vt)\.tiktok|tiktok\.com\/t\//.test(l)).length };
+// Korte links (vm.tiktok.com) bevatten geen videonummer; TikTok's openbare oEmbed zoekt dat op.
+async function zoekKort(link) {
+  try {
+    const a = await fetch('https://www.tiktok.com/oembed?url=' + encodeURIComponent(link), { signal: AbortSignal.timeout(8000) });
+    const j = await a.json(), id = String(j.embed_product_id ?? '');
+    return /^\d{15,21}$/.test(id) ? id : idUitLink(String(j.html));
+  } catch { return null; }
+}
+
+export async function leesLinks(tekst) {
+  const links = [...new Set(tekst.match(/https?:\/\/[^\s"'<>]+/g) || [])].slice(0, 100);
+  const ids = [];
+  let mislukt = 0;
+  for (const l of links) {
+    const id = idUitLink(l) ?? (/\/\/(vm|vt)\.tiktok\.com\/|tiktok\.com\/t\//.test(l) ? await zoekKort(l) : null);
+    id ? ids.push(id) : mislukt++;
+  }
+  return { items: uniek(ids.map(id => ({ id, d: '' }))), mislukt };
 }
 
 function db() {

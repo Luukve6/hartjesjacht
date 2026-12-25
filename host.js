@@ -1,7 +1,6 @@
 // De spelleider: houdt de stand bij en stuurt iedereen alleen wat die mag weten.
 import { kiesRondes, telRonde, telDief, jaarKeuzes, schud } from './spel.js';
-import { KAARTEN } from './kaarten.js';
-import { BRONNEN } from './tiktok.js';
+import { BRONNEN, uitBron } from './tiktok.js';
 
 export const DIEREN = ['🦊', '🦉', '🐻', '🐸', '🐙', '🦔', '🐝', '🦆', '🐢', '🦄', '🐧', '🦥'];
 export const MAX = 12;
@@ -10,8 +9,7 @@ const ID = /^\d{15,21}$/, DATUM = /^(\d{4}-\d\d-\d\d)?$/;
 export class Spel {
   constructor(pin, { wacht = 6000 } = {}) {
     Object.assign(this, { pin, wacht, spelers: [], fase: 'lobby', teller: 0, melding: '' });
-    this.stapel = [];
-    this.keuze = { modus: 'dief', bron: 'hartjes', rondes: 10, seconden: 30 };
+    this.keuze = { modus: 'dief', bron: 'alles', rondes: 10, seconden: 30 };
     this.hartslag = setInterval(() => this.tik(), 3000);
   }
   stop() { clearInterval(this.hartslag); clearTimeout(this.klok); this.gestopt = true; }
@@ -28,7 +26,8 @@ export class Spel {
     if (d.t === 'aantal') { s.aantal = this.schoonAantal(d.aantal); this.deel(); }
     if (d.t === 'stem') this.stem(s, d);
     // De speler van TikTok meldt zelf dat een video weg is; de host of twee gasten is genoeg.
-    if (d.t === 'stuk' && this.keuze.modus !== 'dief' && d.ronde === this.nr && d.video === this.r?.video) {
+    if (d.t === 'lengte' && s.host && d.video === this.r?.video) this.rekOp(Number(d.s));
+    if (d.t === 'stuk' && d.ronde === this.nr && d.video === this.r?.video) {
       this.stuk.add(s.id);
       if (s.host || this.stuk.size > 1) this.slaOver();
     }
@@ -88,10 +87,6 @@ export class Spel {
     const { modus, bron, rondes } = this.keuze, minstens = modus === 'wie' ? 3 : 2;
     const klaag = m => { this.melding = m; this.fase = 'lobby'; this.deel(); };
     if (this.spelers.length < minstens) return klaag(`Deze modus begint bij ${minstens} spelers.`);
-    if (modus === 'dief') {
-      this.lijst = Array.from({ length: rondes }, () => ({ kaarten: this.trek(), eigenaren: [] }));
-      return this.eersteRonde();
-    }
     this.fase = 'laden'; this.melding = ''; this.deel();
     const ruw = await this.vraagAllen({ t: 'monster', bron, aantal: rondes * 2 + 10, datum: modus === 'jaar' });
     if (this.gestopt) return;
@@ -101,7 +96,7 @@ export class Spel {
     const metVideo = Object.values(voorraad).filter(v => v.length).length;
     if (!metVideo || (modus === 'wie' && metVideo < 2)) return klaag(modus === 'jaar'
       ? 'Niemand heeft video\'s met een datum. Laad eerst een TikTok-bestand in.'
-      : 'Minstens twee spelers hebben video\'s nodig voor deze keuze.');
+      : modus === 'dief' ? 'Nog niemand heeft eigen video\'s. Voeg ze toe op het beginscherm.' : 'Minstens twee spelers hebben video\'s nodig voor deze keuze.');
     this.lijst = kiesRondes(voorraad, rondes + 10);
     if (modus === 'wie' && this.lijst.length) {
       const heeft = await this.vraagAllen({ t: 'heeft', bron, ids: this.lijst.map(r => r.video) });
@@ -112,26 +107,16 @@ export class Spel {
     if (this.gestopt) return;
     if (!this.lijst.length) return klaag('Geen bruikbare video\'s gevonden. Probeer een andere bron.');
     this.reserve = this.lijst.splice(rondes);
-    this.eersteRonde();
-  }
-
-  // Pas als alle kaarten geweest zijn, komen ze opnieuw langs.
-  trek() {
-    if (this.stapel.length < 4) this.stapel = schud(KAARTEN);
-    return this.stapel.splice(0, 4);
+    this.totaal = this.lijst.length;
+    this.nr = 0;
+    for (const s of this.spelers) Object.assign(s, { score: 0, reeks: 0 });
+    this.ronde();
   }
 
   // Elke ronde een ander slachtoffer; met twee spelers is dat steeds de ander.
   maakDoelen() {
     const online = this.spelers.filter(s => s.online), k = online.length > 1 ? online : this.spelers, n = k.length;
     return Object.fromEntries(k.map((s, i) => [s.id, k[(i + 1 + this.nr % (n - 1)) % n].id]));
-  }
-
-  eersteRonde() {
-    this.totaal = this.lijst.length;
-    this.nr = 0;
-    for (const s of this.spelers) Object.assign(s, { score: 0, reeks: 0 });
-    this.ronde();
   }
 
   ronde() {
@@ -141,11 +126,22 @@ export class Spel {
     this.eigen = {};
     this.doelen = dief ? this.maakDoelen() : {};
     this.goed = jaar ? [this.r.datum.slice(0, 4)] : this.r.eigenaren;
-    this.opties = jaar ? jaarKeuzes(Number(this.goed[0])) : dief ? ['0', '1', '2', '3'] : null;
+    this.opties = jaar ? jaarKeuzes(Number(this.goed[0])) : dief ? ['1', '2', '3', '4'] : null;
     this.stemmen = {}; this.stuk = new Set(); this.uitslag = null; this.fase = 'ronde';
     this.duur = this.keuze.seconden * 1000;
     this.begin = Date.now();
     this.klok = setTimeout(() => this.onthul(), this.duur);
+    this.deel();
+  }
+
+  // De tijd stopt nooit voordat de video helemaal gespeeld is.
+  rekOp(s) {
+    if (this.fase !== 'ronde' || !(s > 0)) return;
+    const nodig = Date.now() - this.begin + (Math.min(s, 600) + 10) * 1000;
+    if (nodig <= this.duur) return;
+    this.duur = nodig;
+    clearTimeout(this.klok);
+    this.klok = setTimeout(() => this.onthul(), this.begin + nodig - Date.now());
     this.deel();
   }
 
@@ -174,7 +170,7 @@ export class Spel {
     clearTimeout(this.klok);
     this.uitslag = this.keuze.modus === 'dief'
       ? telDief(this.doelen, this.eigen, Object.fromEntries(Object.entries(this.stemmen).map(([id, s]) => [id, s.keuze])), this.spelers)
-      : telRonde({ modus: this.keuze.modus, eigenaren: this.r.eigenaren, goed: this.goed, duur: this.duur }, this.spelers, this.stemmen);
+      : telRonde({ modus: this.keuze.modus, eigenaren: this.r.eigenaren, goed: this.goed, duur: this.keuze.seconden * 1000 }, this.spelers, this.stemmen);
     for (const s of this.spelers) { s.score += this.uitslag[s.id].punten; s.reeks = this.uitslag[s.id].reeks; }
     this.fase = 'uitslag';
     this.deel();
@@ -182,7 +178,7 @@ export class Spel {
 
   // Werkt een video niet, dan komt er een reserve voor in de plaats.
   slaOver() {
-    if (this.fase !== 'ronde' || this.keuze.modus === 'dief') return;
+    if (this.fase !== 'ronde') return;
     const ander = this.reserve.shift();
     if (ander) { this.lijst[this.nr] = ander; return this.ronde(); }
     this.lijst.splice(this.nr, 1);
@@ -202,8 +198,8 @@ export class Spel {
     const basis = {
       t: 'stand', pin: this.pin, fase: this.fase, keuze: this.keuze, melding: this.melding,
       spelers: this.spelers.map(s => ({ id: s.id, naam: s.naam, dier: s.dier, score: s.score, reeks: s.reeks, online: s.online, host: s.host, aantal: s.aantal, gestemd: bezig && !!this.stemmen[s.id] })),
-      ...(bezig && { nr: this.nr, totaal: this.totaal, video: this.r.video ?? '', kaarten: this.r.kaarten ?? null, opties: this.opties, duur: this.duur, rest: Math.max(0, this.begin + this.duur - Date.now()) }),
-      ...(open && { goed: this.goed, eigenaren: this.r.eigenaren, datum: this.r.datum ?? '', eigen: this.eigen, doelen: this.doelen, uitslag: this.uitslag, stemmen: Object.fromEntries(Object.entries(this.stemmen).map(([id, s]) => [id, s.keuze])) }),
+      ...(bezig && { nr: this.nr, totaal: this.totaal, video: this.r.video, opties: this.opties, duur: this.duur, rest: Math.max(0, this.begin + this.duur - Date.now()) }),
+      ...(open && { goed: this.goed, eigenaren: this.r.eigenaren, datum: this.r.datum, eigen: this.eigen, doelen: this.doelen, uitslag: this.uitslag, stemmen: Object.fromEntries(Object.entries(this.stemmen).map(([id, s]) => [id, s.keuze])) }),
     };
     for (const s of this.spelers) if (s.online) s.lijn.send({
       ...basis, ik: s.id,
@@ -217,7 +213,7 @@ export class Spel {
 
 // Wat een telefoon terugstuurt op vragen van de host.
 export function antwoord(d, videos) {
-  const lijst = videos[BRONNEN.includes(d.bron) ? d.bron : 'hartjes'];
+  const lijst = uitBron(videos, d.bron);
   if (d.t === 'monster') return schud(lijst.filter(v => !d.datum || v.d)).slice(0, Math.min(Number(d.aantal) || 0, 100));
   const vraag = new Set(Array.isArray(d.ids) ? d.ids.slice(0, 100) : []);
   return lijst.filter(v => vraag.has(v.id)).map(v => v.id);
